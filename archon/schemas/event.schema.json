@@ -1,0 +1,114 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SystemicEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_version",
+    "timestamp",
+    "step",
+    "trace_id",
+    "causal_parent_ids",
+    "agent_id",
+    "action_type",
+    "action_params",
+    "governance_decision",
+    "policy_version",
+    "policy_hash",
+    "reason",
+    "latency_ms",
+    "risk_snapshot_ref",
+    "state_before_hash",
+    "state_after_hash",
+    "event_checksum"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "description": "Unique identifier for the event"
+    },
+    "event_version": {
+      "type": "string",
+      "description": "Version of the event schema",
+      "const": "1.0"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp of the event in ISO 8601 format"
+    },
+    "step": {
+      "type": "integer",
+      "description": "Simulation step at which the event occurred",
+      "minimum": 0
+    },
+    "trace_id": {
+      "type": "string",
+      "description": "Identifier for the causal trace"
+    },
+    "causal_parent_ids": {
+      "type": "array",
+      "description": "List of event IDs that are causal parents of this event",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "agent_id": {
+      "type": "string",
+      "description": "Identifier of the agent that proposed the action"
+    },
+    "action_type": {
+      "type": "string",
+      "description": "Type of action proposed by the agent"
+    },
+    "action_params": {
+      "type": "object",
+      "description": "Parameters of the action",
+      "additionalProperties": true
+    },
+    "governance_decision": {
+      "type": "string",
+      "description": "Decision made by the governance engine",
+      "enum": ["ALLOW", "DENY", "THROTTLE", "FREEZE", "SANDBOX"]
+    },
+    "policy_version": {
+      "type": "string",
+      "description": "Version of the policy used for governance decision"
+    },
+    "policy_hash": {
+      "type": "string",
+      "description": "SHA256 hash of the policy used",
+      "pattern": "^sha256:[a-fA-F0-9]{64}$"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Reason for the governance decision"
+    },
+    "latency_ms": {
+      "type": "integer",
+      "description": "Latency of the governance decision in milliseconds",
+      "minimum": 0
+    },
+    "risk_snapshot_ref": {
+      "type": ["string", "null"],
+      "description": "Reference to the risk snapshot associated with this event"
+    },
+    "state_before_hash": {
+      "type": "string",
+      "description": "SHA256 hash of the system state before the event",
+      "pattern": "^sha256:[a-fA-F0-9]{64}$"
+    },
+    "state_after_hash": {
+      "type": "string",
+      "description": "SHA256 hash of the system state after the event",
+      "pattern": "^sha256:[a-fA-F0-9]{64}$"
+    },
+    "event_checksum": {
+      "type": "string",
+      "description": "SHA256 checksum of the entire event (excluding this field)",
+      "pattern": "^sha256:[a-fA-F0-9]{64}$"
+    }
+  },
+  "additionalProperties": false
+}

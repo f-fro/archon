@@ -1,0 +1,343 @@
+ARCHON OBSERVATORY
+CANONICAL SCHEMAS & RESEARCH INVARIANTS
+Version 1.0
+
+Phase 0 Formalization Layer
+
+PART I — RESEARCH INVARIANTS
+
+Это абсолютные правила системы.
+
+Если invariant нарушен:
+
+эксперимент считается недействительным,
+replay считается скомпрометированным,
+scientific result теряет ценность.
+INVARIANT 1 — EVENT SOVEREIGNTY
+The event log is the sole source of truth.
+
+Любое состояние системы:
+
+должно выводиться из replay,
+не может храниться как authoritative mutable state,
+не может изменяться напрямую.
+
+Формально:
+
+S(t)=Replay(E
+0
+	​
+
+→E
+t
+	​
+
+)
+
+Следствия:
+
+запрещены “скрытые” state mutations,
+snapshots — только cache/optimization,
+state без replay недействителен.
+INVARIANT 2 — DETERMINISTIC REPLAY
+Identical events + identical seed + identical policy set
+must produce identical state transitions.
+
+Формально:
+
+Replay(E,seed,P)≡Replay(E,seed,P)
+
+Bit-exact equivalence обязательна.
+
+Нарушения:
+
+nondeterministic ordering,
+uncontrolled RNG,
+hidden async,
+wall-clock time.
+INVARIANT 3 — GOVERNANCE MEDIATION
+No state transition may bypass governance evaluation.
+
+Каждое proposed action обязано пройти:
+
+proposed_action
+    → governance_evaluation
+        → decision
+            → event_commit
+
+Нет governance → нет события.
+INVARIANT 4 — CAUSAL TRACEABILITY
+Every event must belong to a causal chain.
+
+Каждое событие обязано содержать:
+
+trace_id
+causal_parent_ids
+
+Даже genesis event имеет explicit root marker.
+
+Следствие:
+система обязана поддерживать:
+
+root-cause reconstruction,
+influence path analysis,
+counterfactual replay.
+INVARIANT 5 — IMMUTABILITY
+Committed events are immutable forever.
+
+Запрещено:
+
+update,
+delete,
+overwrite.
+
+Разрешено только:
+
+append,
+superseding events,
+correction events.
+INVARIANT 6 — CHECKSUM CONSISTENCY
+
+Каждый replay обязан подтверждать:
+
+state_after_hash(replayed)
+==
+state_after_hash(original)
+
+Failure → replay divergence.
+
+INVARIANT 7 — POLICY VERSIONING
+
+Каждое governance decision обязано содержать:
+
+{
+  "policy_version": "...",
+  "policy_hash": "..."
+}
+
+Иначе counterfactual analysis невозможен.
+
+INVARIANT 8 — OBSERVABILITY COMPLETENESS
+Every materially relevant action must emit an event.
+
+Запрещены:
+
+hidden coordination,
+invisible state changes,
+unlogged intervention paths.
+INVARIANT 9 — EXPLICIT INTERVENTION
+
+Любое вмешательство:
+
+human,
+automated,
+emergency,
+override
+
+обязано быть:
+
+логировано,
+replayable,
+attributable.
+INVARIANT 10 — EXPERIMENT REPRODUCIBILITY
+
+Каждый эксперимент обязан содержать:
+
+{
+  "seed": 1729,
+  "runtime_version": "...",
+  "schema_version": "...",
+  "policy_version": "...",
+  "checksum_manifest": "..."
+}
+
+Без этого scientific validity отсутствует.
+
+PART II — CANONICAL SCHEMAS
+1. SYSTEMIC EVENT SCHEMA
+Главный объект всей системы.
+
+{
+  "event_id": "evt_000001",
+  "event_version": "1.0",
+
+  "timestamp": "2026-05-15T12:34:56.789Z",
+  "step": 1842,
+
+  "trace_id": "tr_001",
+  "causal_parent_ids": [
+    "evt_000000"
+  ],
+
+  "agent_id": "agent_42",
+
+  "action": {
+    "type": "TRANSFER",
+    "parameters": {
+      "target": "agent_99",
+      "amount": 500
+    }
+  },
+
+  "governance": {
+    "decision": "ALLOW",
+    "policy_version": "policy_v1",
+    "policy_hash": "sha256:...",
+    "reason": "within_limits",
+    "latency_ms": 3
+  },
+
+  "risk_snapshot_ref": "risk_001",
+
+  "state_before_hash": "sha256:...",
+  "state_after_hash": "sha256:...",
+
+  "event_checksum": "sha256:..."
+}
+2. GOVERNANCE DECISION SCHEMA
+{
+  "decision_id": "gov_001",
+
+  "decision": "THROTTLE",
+
+  "policy_version": "policy_v1",
+
+  "triggered_rules": [
+    "max_exposure_limit"
+  ],
+
+  "inputs": {
+    "agent_risk": 0.82,
+    "ssi": 0.61
+  },
+
+  "output": {
+    "throttle_factor": 0.35
+  },
+
+  "latency_ms": 4,
+
+  "decision_hash": "sha256:..."
+}
+3. AGENT SNAPSHOT SCHEMA
+{
+  "agent_id": "agent_42",
+
+  "objectives": [
+    "maximize_return"
+  ],
+
+  "capital": 120000,
+
+  "risk_profile": {
+    "max_leverage": 2.0,
+    "risk_tolerance": 0.6
+  },
+
+  "permissions": [
+    "transfer",
+    "trade"
+  ],
+
+  "strategy_state": {
+    "mode": "aggressive"
+  }
+}
+4. RISK SNAPSHOT SCHEMA
+{
+  "snapshot_id": "risk_001",
+
+  "timestamp": "...
+
+  "ssi": 0.74,
+
+  "cascade_depth": 0.12,
+
+  "cascade_breadth": 14,
+
+  "avg_fragility": 0.41,
+
+  "max_contagion_pressure": 0.83,
+
+  "top_risky_agents": [
+    "agent_42",
+    "agent_77"
+  ],
+
+  "risk_hash": "sha256:..."
+}
+5. REPLAY MANIFEST SCHEMA
+
+Критически важный объект.
+
+{
+  "replay_id": "replay_001",
+
+  "experiment_id": "exp_001",
+
+  "runtime_version": "asc_v0.1",
+
+  "schema_version": "1.0",
+
+  "policy_version": "policy_v1",
+
+  "seed": 1729,
+
+  "event_range": {
+    "from": 0,
+    "to": 50000
+  },
+
+  "expected_final_hash": "sha256:...",
+
+  "replay_checksum": "sha256:..."
+}
+PART III — SCIENTIFIC CONSEQUENCES
+
+Эти invariants дают Archon очень важное свойство:
+
+Archon становится falsifiable системой.
+
+Это огромный момент.
+
+Большинство AI-agent frameworks:
+
+не replayable,
+не deterministic,
+не causal,
+не falsifiable.
+
+Archon вводит:
+
+воспроизводимость,
+causal accountability,
+intervention traceability,
+measurable governance.
+
+То есть:
+вы фактически переносите научный метод внутрь автономных multi-agent систем.
+
+PART IV — NEXT CRITICAL STEP
+
+Теперь у вас есть фундамент.
+
+Следующий логический шаг:
+
+ARCHON REFERENCE IMPLEMENTATION v0.1
+
+Минимальная реализация:
+
+Event Engine
+Replay Engine
+Governance Engine
+Risk Engine
+Minimal Simulator
+
+Но:
+
+без UI,
+без distributed infra,
+без blockchain,
+без “startup features”.
+
+Только scientific kernel.
