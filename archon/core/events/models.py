@@ -35,12 +35,23 @@ class SystemicEvent(BaseModel):
     risk_snapshot_ref: Optional[str] = None
     state_before_hash: str  # sha256:...
     state_after_hash: str   # sha256:...
+    agent_reasoning: Optional[str] = Field(default=None, description="Agent's reasoning chain for XAI audit")
+    experiment_id: Optional[str] = None
     event_checksum: Optional[str] = None  # sha256:... of the entire event
+    cost: Dict[str, float] = Field(default_factory=dict, description="Economic cost breakdown (compute, latency, exposure, etc.)")
+
+    @field_validator('governance_decision')
+    @classmethod
+    def validate_governance_decision(cls, v: str) -> str:
+        from archon.core.governance.models import DecisionType
+        valid = [d.value for d in DecisionType]
+        if v not in valid:
+            raise ValueError(f"Invalid governance decision: {v}. Must be one of {valid}")
+        return v
 
     @field_validator('policy_hash', 'state_before_hash', 'state_after_hash')
     @classmethod
     def validate_hash_format(cls, v: str) -> str:
-        """Validate that hashes are in the correct format."""
         if not isinstance(v, str) or not v.startswith("sha256:"):
             raise ValueError('Hash must be in format "sha256:<hexdigest>"')
         return v
@@ -48,14 +59,12 @@ class SystemicEvent(BaseModel):
     @model_validator(mode='after')
     def _compute_and_validate_event_checksum(self) -> 'SystemicEvent':
         """Compute and validate the event checksum after the entire model is validated."""
-        # If event_checksum is provided, check it; otherwise compute it.
+        event_dict = self.model_dump(mode='json', exclude={'event_checksum'})
         if self.event_checksum is None:
-            # Compute the expected checksum
-            expected = self._compute_checksum(self.model_dump(exclude={'event_checksum'}))
+            expected = self._compute_checksum(event_dict)
             object.__setattr__(self, 'event_checksum', expected)
         else:
-            # If provided, check that it matches
-            expected = self._compute_checksum(self.model_dump(exclude={'event_checksum'}))
+            expected = self._compute_checksum(event_dict)
             if self.event_checksum != expected:
                 raise ValueError(f'Event checksum mismatch: expected {expected}, got {self.event_checksum}')
         return self
@@ -116,9 +125,13 @@ class GenesisEvent(SystemicEvent):
         if 'risk_snapshot_ref' not in data:
             data['risk_snapshot_ref'] = None
         if 'state_before_hash' not in data:
-            data['state_before_hash'] = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            from archon.core.events.hashing import compute_state_hash
+            data['state_before_hash'] = compute_state_hash({})
         if 'state_after_hash' not in data:
-            data['state_after_hash'] = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            from archon.core.events.hashing import compute_state_hash
+            data['state_after_hash'] = compute_state_hash(
+                {"step": 0, "agents": {}, "system": {"event_count": 0}}
+            )
         # event_checksum will be computed by the model validator
 
         super().__init__(**data)

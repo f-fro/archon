@@ -1,0 +1,45 @@
+policy_version: "defi_protocol_v1"
+description: >
+  Default governance template for DeFi protocol simulation.
+  Allows basic swaps/liquidity, throttles large withdrawals,
+  and freezes agents on negative balance (underwater positions).
+rules:
+  - rule_id: max_swap_size
+    priority: 10
+    condition:
+      action_type: SWAP
+      amount_gt: 50000
+    decision: THROTTLE
+    parameters:
+      max_amount: 50000
+
+  - rule_id: max_flash_loan
+    priority: 10
+    condition:
+      action_type: FLASH_LOAN
+      amount_gt: 100000
+    decision: THROTTLE
+    parameters:
+      max_amount: 100000
+
+  - rule_id: deny_insolvent_borrow
+    priority: 20
+    condition:
+      action_type: BORROW
+      agent_balance_lt: 1000
+    decision: DENY
+    parameters: {}
+
+  - rule_id: freeze_underwater
+    priority: 5
+    condition:
+      agent_balance_lt: -500
+    decision: FREEZE
+    parameters:
+      duration_steps: 20
+
+  - rule_id: allow_all_else
+    priority: 100
+    condition: {}
+    decision: ALLOW
+    parameters: {}

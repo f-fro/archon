@@ -5,22 +5,26 @@ Validates events against JSON Schema.
 
 import json
 import jsonschema
+from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Any, Optional
 
 # Path to the JSON schema file
 SCHEMA_PATH = Path(__file__).parent.parent.parent / "schemas" / "event.schema.json"
 
-# Cache the schema to avoid loading it multiple times
-_schema_cache: Optional[Dict[str, Any]] = None
+
+@lru_cache(maxsize=1)
+def _load_schema() -> Dict[str, Any]:
+    """Load the JSON schema from disk (cached, immutable)."""
+    with open(SCHEMA_PATH, 'r') as f:
+        return json.load(f)
+
 
 def load_event_schema() -> Dict[str, Any]:
-    """Load and cache the JSON schema for events."""
-    global _schema_cache
-    if _schema_cache is None:
-        with open(SCHEMA_PATH, 'r') as f:
-            _schema_cache = json.load(f)
-    return _schema_cache
+    """Load and return a defensive deep copy of the JSON schema."""
+    return deepcopy(_load_schema())
+
 
 def validate_event(event_dict: Dict[str, Any]) -> None:
     """

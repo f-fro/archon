@@ -1,190 +1,165 @@
 """
 Research Invariants for Archon Observatory.
 These are absolute rules that must never be violated.
-Each invariant is implemented as a runtime assertion.
+Each invariant is implemented as a runtime assertion that can be called
+against live or replayed system state.
 """
 
-from typing import Any, Dict, List, Set, Tuple
-from .determinism import canonical_json, stable_hash
+import sqlite3
+from typing import Any, Dict, List, Optional
+
+from archon.determinism import canonical_json
+from archon.core.events.hashing import validate_hash_format, compute_state_hash
 
 
-def invariant_1_event_sovereignty(event_log: List[Dict[str, Any]], 
-                                 reconstructed_state: Any,
-                                 replay_function) -> bool:
+def invariant_1_event_sovereignty(
+    event_log: List[Dict[str, Any]],
+    computed_state: Dict[str, Any],
+    claimed_final_hash: str,
+) -> bool:
+    """The event log is the sole source of truth.
+    S(t) = Replay(E0 -> Et) must hold for any t.
     """
-    INVARIANT 1 — EVENT SOVEREIGNTY
-    The event log is the sole source of truth.
-    State must be derivable from replay: S(t) = Replay(E0 → Et)
-    """
-    # Reconstruct state from event log
-    replayed_state = replay_function(event_log)
-    
-    # In a real implementation, we'd compare the states
-    # For now, we return True if the function executed
-    # Actual validation would happen in the replay engine
-    return True
+    actual_hash = compute_state_hash(computed_state)
+    return actual_hash == claimed_final_hash
 
 
-def invariant_2_deterministic_replay(event_log: List[Dict[str, Any]],
-                                   seed: int,
-                                   policy_set: Any,
-                                   replay_function_1,
-                                   replay_function_2) -> bool:
-    """
-    INVARIANT 2 — DETERMINISTIC REPLAY
-    Identical events + identical seed + identical policy set
-    must produce identical state transitions.
-    """
-    # Run replay twice with same inputs
-    state_1 = replay_function_1(event_log, seed, policy_set)
-    state_2 = replay_function_2(event_log, seed, policy_set)
-    
-    # States should be bit-exact identical
-    # For now, we assume the replay functions implement this correctly
+def invariant_2_deterministic_replay(
+    event_log: List[Dict[str, Any]],
+    seed: int,
+    policy_set: Any,
+    replay_fn_1,
+    replay_fn_2,
+) -> bool:
+    """Identical inputs produce bit-identical state transitions."""
+    state_1 = replay_fn_1(event_log, seed, policy_set)
+    state_2 = replay_fn_2(event_log, seed, policy_set)
     return canonical_json(state_1) == canonical_json(state_2)
 
 
-def invariant_3_governance_mediation(proposed_action: Dict[str, Any],
-                                   governance_decision: Dict[str, Any],
-                                   event_committed: Dict[str, Any]) -> bool:
+def invariant_3_governance_mediation(event: Dict[str, Any]) -> bool:
+    """Every committed event must carry a governance decision.
+    No state transition bypasses governance evaluation.
     """
-    INVARIANT 3 — GOVERNANCE MEDIATION
-    No state transition may bypass governance evaluation.
-    Each proposed action must go through: proposed → governance → event
-    """
-    # Check that governance decision exists and is valid
-    if not governance_decision or "decision" not in governance_decision:
-        return False
-    
-    # Check that event references the governance decision
-    if "governance" not in event_committed:
-        return False
-    
-    return True
+    decision = event.get("governance_decision") or event.get("governance", {}).get("decision")
+    return decision is not None and isinstance(decision, str) and len(decision) > 0
 
 
 def invariant_4_causal_traceability(event: Dict[str, Any]) -> bool:
-    """
-    INVARIANT 4 — CAUSAL TRACEABILITY
-    Every event must belong to a causal chain via trace_id and causal_parent_ids.
-    """
-    # Check required fields exist
-    if "trace_id" not in event or not isinstance(event["trace_id"], str):
+    """Every event must have trace_id and causal_parent_ids."""
+    trace_id = event.get("trace_id")
+    parents = event.get("causal_parent_ids")
+    if not isinstance(trace_id, str) or len(trace_id) == 0:
         return False
-    
-    if "causal_parent_ids" not in event or not isinstance(event["causal_parent_ids"], list):
+    if not isinstance(parents, list) or len(parents) == 0:
         return False
-    
-    # Each parent ID should be a string
-    for parent_id in event["causal_parent_ids"]:
-        if not isinstance(parent_id, str):
-            return False
-    
-    return True
+    return all(isinstance(p, str) for p in parents)
 
 
-def invariant_5_immutability(event_log: List[Dict[str, Any]], 
-                           event_index: int,
-                           modified_event: Dict[str, Any]) -> bool:
-    """
-    INVARIANT 5 — IMMUTABILITY
-    Committed events are immutable forever.
-    """
-    # In an immutable event log, we should not be able to modify committed events
-    # This is enforced by the event store implementation
-    # For now, we just check that the function was called
-    return True
+def invariant_5_immutability(db_path: str) -> bool:
+    """Committed events are immutable — enforce at DB level."""
+    try:
+        conn = sqlite3.connect(db_path)
+        cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='trigger'")
+        triggers = {row[0] for row in cursor.fetchall()}
+        conn.close()
+        return "prevent_update" in triggers and "prevent_delete" in triggers
+    except Exception:
+        return False
 
 
-def invariant_6_checksum_consistency(original_state_hash: str,
-                                   replayed_state_hash: str) -> bool:
-    """
-    INVARIANT 6 — CHECKSUM CONSISTENCY
-    Each replay must verify: state_after_hash(replayed) == state_after_hash(original)
-    """
-    return original_state_hash == replayed_state_hash
+def invariant_6_checksum_consistency(
+    original_hash: str, replayed_hash: str
+) -> bool:
+    """state_after_hash(replayed) == state_after_hash(original)."""
+    return original_hash == replayed_hash
 
 
 def invariant_7_policy_versioning(governance_decision: Dict[str, Any]) -> bool:
-    """
-    INVARIANT 7 — POLICY VERSIONING
-    Each governance decision must contain policy_version and policy_hash.
-    """
-    if "policy_version" not in governance_decision:
+    """Each governance decision links to a policy version and hash."""
+    version = governance_decision.get("policy_version")
+    hash_val = governance_decision.get("policy_hash")
+    if not isinstance(version, str) or len(version) == 0:
         return False
-    
-    if "policy_hash" not in governance_decision:
+    return validate_hash_format(hash_val) if isinstance(hash_val, str) else False
+
+
+def invariant_8_observability_completeness(
+    actions: List[Dict[str, Any]], events: List[Dict[str, Any]]
+) -> bool:
+    """Every materially relevant action must have a corresponding event."""
+    action_keys = {(a.get("step"), a.get("agent_id"), a.get("action_type")) for a in actions}
+    event_keys = {(e.get("step"), e.get("agent_id"), e.get("action_type")) for e in events}
+    return action_keys.issubset(event_keys)
+
+
+def invariant_9_explicit_intervention(intervention_event: Dict[str, Any]) -> bool:
+    """Any intervention must be logged, replayable, and attributable."""
+    required = {"trace_id", "timestamp", "agent_id", "event_id", "step"}
+    if not required.issubset(intervention_event.keys()):
         return False
-    
-    # Policy hash should be a valid sha256 hash
-    policy_hash = governance_decision["policy_hash"]
-    if not isinstance(policy_hash, str) or not policy_hash.startswith("sha256:"):
+    action_type = intervention_event.get("action_type", "")
+    return action_type in ("INTERVENE", "OVERRIDE", "CORRECT", "HALT", "RESUME")
+
+
+def invariant_10_experiment_reproducibility(config: Dict[str, Any]) -> bool:
+    """Each experiment must carry seed, versions, and expected checksums."""
+    required = {"seed", "runtime_version", "schema_version", "policy_version"}
+    if not required.issubset(config.keys()):
         return False
-    
+    if not isinstance(config["seed"], int):
+        return False
+    if "event_count" in config and not isinstance(config["event_count"], int):
+        return False
     return True
 
 
-def invariant_8_observability_completeness(action: Dict[str, Any],
-                                         event_emitted: Dict[str, Any]) -> bool:
-    """
-    INVARIANT 8 — OBSERVABILITY COMPLETENESS
-    Every materially relevant action must emit an event.
-    """
-    # Check that an event was emitted for the action
-    if not event_emitted:
-        return False
-    
-    # Check that the event references the action
-    if "action" not in event_emitted:
-        return False
-    
-    return True
-
-
-def invariant_9_explicit_intervention(intervention: Dict[str, Any],
-                                    event_logged: Dict[str, Any]) -> bool:
-    """
-    INVARIANT 9 — EXPLICIT INTERVENTION
-    Any intervention must be logged, replayable, and attributable.
-    """
-    # Check that intervention produced a logged event
-    if not event_logged:
-        return False
-    
-    # Check that event has required attribution fields
-    required_fields = ["trace_id", "timestamp", "agent_id"]
-    for field in required_fields:
-        if field not in event_logged:
-            return False
-    
-    return True
-
-
-def invariant_10_experiment_reproducibility(experiment_config: Dict[str, Any]) -> bool:
-    """
-    INVARIANT 10 — EXPERIMENT REPRODUCIBILITY
-    Each experiment must contain: seed, config, versions, expected checksums.
-    """
-    required_fields = ["seed", "config", "runtime_version", "schema_version", "expected_checksums"]
-    
-    for field in required_fields:
-        if field not in experiment_config:
-            return False
-    
-    # Seed should be an integer
-    if not isinstance(experiment_config["seed"], int):
-        return False
-    
-    return True
-
-
-def validate_all_invariants() -> List[str]:
-    """
-    Validate all invariants and return list of any violations.
-    In a real implementation, this would check the actual system state.
+def validate_all_invariants(**kwargs) -> List[str]:
+    """Run all invariants against provided context.
+    Returns a list of violated invariant names (empty = all pass).
     """
     violations = []
-    
-    # These would be called with actual system state in practice
-    # For now, we just return an empty list indicating no known violations
+
+    if kwargs.get("event_log") is not None and kwargs.get("computed_state") is not None and kwargs.get("claimed_final_hash") is not None:
+        if not invariant_1_event_sovereignty(
+            kwargs["event_log"], kwargs["computed_state"], kwargs["claimed_final_hash"]
+        ):
+            violations.append("I1: Event Sovereignty")
+
+    if kwargs.get("replay_args") is not None:
+        args = kwargs["replay_args"]
+        if not invariant_2_deterministic_replay(*args):
+            violations.append("I2: Deterministic Replay")
+
+    if kwargs.get("event") is not None:
+        if not invariant_3_governance_mediation(kwargs["event"]):
+            violations.append("I3: Governance Mediation")
+        if not invariant_4_causal_traceability(kwargs["event"]):
+            violations.append("I4: Causal Traceability")
+
+    if kwargs.get("db_path") is not None:
+        if not invariant_5_immutability(kwargs["db_path"]):
+            violations.append("I5: Immutability")
+
+    if kwargs.get("hashes") is not None:
+        h = kwargs["hashes"]
+        if not invariant_6_checksum_consistency(h[0], h[1]):
+            violations.append("I6: Checksum Consistency")
+
+    if kwargs.get("governance_decision") is not None:
+        if not invariant_7_policy_versioning(kwargs["governance_decision"]):
+            violations.append("I7: Policy Versioning")
+
+    if kwargs.get("actions") is not None and kwargs.get("events") is not None:
+        if not invariant_8_observability_completeness(kwargs["actions"], kwargs["events"]):
+            violations.append("I8: Observability Completeness")
+
+    if kwargs.get("intervention_event") is not None:
+        if not invariant_9_explicit_intervention(kwargs["intervention_event"]):
+            violations.append("I9: Explicit Intervention")
+
+    if kwargs.get("experiment_config") is not None:
+        if not invariant_10_experiment_reproducibility(kwargs["experiment_config"]):
+            violations.append("I10: Experiment Reproducibility")
+
     return violations

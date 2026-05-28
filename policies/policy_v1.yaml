@@ -1,0 +1,26 @@
+policy_version: "policy_v1"
+rules:
+  - rule_id: max_transfer
+    priority: 10
+    condition:
+      action_type: TRANSFER
+      amount_gt: 1000
+    decision: THROTTLE
+    parameters:
+      max_amount: 500
+
+  - rule_id: freeze_frozen_agent
+    priority: 20
+    condition:
+      agent_status: FROZEN
+    decision: FREEZE
+    parameters:
+      duration_steps: 10
+
+  - rule_id: deny_zero_transfer
+    priority: 5
+    condition:
+      action_type: TRANSFER
+      amount_lt: 0.01
+    decision: DENY
+    parameters: {}

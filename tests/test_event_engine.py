@@ -349,91 +349,105 @@ def test_replay_hash_consistency_preparation():
 
 def test_causal_parent_ids_validation():
     """Test that causal_parent_ids are properly validated and stored."""
-    db_path = tempfile.mktemp(suffix='.sqlite')
     
+    governance_decision = {
+        'decision': 'ALLOW',
+        'policy_version': 'policy_v1',
+        'policy_hash': 'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        'reason': 'within_limits',
+        'latency_ms': 3
+    }
+    
+    state_before = {'capital': 100000}
+    state_after = {'capital': 99500}
+    
+    def _fresh_db():
+        return tempfile.mktemp(suffix='.sqlite')
+    
+    # Test 1: Valid causal_parent_ids should work
+    db1 = _fresh_db()
     try:
-        proposed_action = {
-            'agent_id': 'agent_42',
-            'action_type': 'TRANSFER',
-            'action_params': {'target': 'agent_99', 'amount': 500},
-            'step': 100,
-            'trace_id': 'tr_001',
-            'causal_parent_ids': ['evt_genesis', 'evt_001']
-        }
-        
-        governance_decision = {
-            'decision': 'ALLOW',
-            'policy_version': 'policy_v1',
-            'policy_hash': 'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-            'reason': 'within_limits',
-            'latency_ms': 3
-        }
-        
-        state_before = {'capital': 100000}
-        state_after = {'capital': 99500}
-        
-        # Test 1: Valid causal_parent_ids should work
         event = append_event(
-            proposed_action=proposed_action,
+            proposed_action={
+                'agent_id': 'agent_42', 'action_type': 'TRANSFER',
+                'action_params': {'target': 'agent_99', 'amount': 500},
+                'step': 100, 'trace_id': 'tr_001',
+                'causal_parent_ids': ['evt_genesis', 'evt_001']
+            },
             governance_decision=governance_decision,
-            state_before=state_before,
-            state_after=state_after,
-            db_path=db_path
+            state_before=state_before, state_after=state_after,
+            db_path=db1
         )
-        
         gc.collect()
-        store = EventStore(db_path)
+        store = EventStore(db1)
         retrieved_event = store.get_event_by_id(event.event_id)
-        assert retrieved_event.causal_parent_ids == ['evt_genesis', 'evt_001']
-        
-        # Test 2: Not a list should fail
-        proposed_action_bad = proposed_action.copy()
-        proposed_action_bad['causal_parent_ids'] = "not-a-list"
-        
+        assert retrieved_event.causal_parent_ids == ['evt_001', 'evt_genesis']
+    finally:
+        _cleanup_db(db1)
+    
+    # Test 2: Not a list should fail
+    db2 = _fresh_db()
+    try:
+        proposed_action_bad = {
+            'agent_id': 'agent_42', 'action_type': 'TRANSFER',
+            'action_params': {'target': 'agent_99', 'amount': 500},
+            'step': 100, 'trace_id': 'tr_001',
+            'causal_parent_ids': "not-a-list"
+        }
         try:
             append_event(
                 proposed_action=proposed_action_bad,
                 governance_decision=governance_decision,
-                state_before=state_before,
-                state_after=state_after,
-                db_path=db_path
+                state_before=state_before, state_after=state_after,
+                db_path=db2
             )
             assert False, "Should have raised ValueError for non-list causal_parent_ids"
         except ValueError as e:
             assert "causal_parent_ids must be a list of strings" in str(e)
-        
-        # Test 3: List containing non-string should fail
-        proposed_action_bad2 = proposed_action.copy()
-        proposed_action_bad2['causal_parent_ids'] = ['evt_genesis', 123]
-        
+    finally:
+        _cleanup_db(db2)
+    
+    # Test 3: List containing non-string should fail
+    db3 = _fresh_db()
+    try:
+        proposed_action_bad2 = {
+            'agent_id': 'agent_42', 'action_type': 'TRANSFER',
+            'action_params': {'target': 'agent_99', 'amount': 500},
+            'step': 100, 'trace_id': 'tr_001',
+            'causal_parent_ids': ['evt_genesis', 123]
+        }
         try:
             append_event(
                 proposed_action=proposed_action_bad2,
                 governance_decision=governance_decision,
-                state_before=state_before,
-                state_after=state_after,
-                db_path=db_path
+                state_before=state_before, state_after=state_after,
+                db_path=db3
             )
             assert False, "Should have raised ValueError for non-string element"
         except ValueError as e:
             assert "causal_parent_ids must be a list of strings" in str(e)
-        
-        # Test 4: Empty list should fail validation
-        proposed_action_bad3 = proposed_action.copy()
-        proposed_action_bad3['causal_parent_ids'] = []
-        
+    finally:
+        _cleanup_db(db3)
+    
+    # Test 4: Empty list should fail validation
+    db4 = _fresh_db()
+    try:
+        proposed_action_bad3 = {
+            'agent_id': 'agent_42', 'action_type': 'TRANSFER',
+            'action_params': {'target': 'agent_99', 'amount': 500},
+            'step': 100, 'trace_id': 'tr_001',
+            'causal_parent_ids': []
+        }
         try:
             append_event(
                 proposed_action=proposed_action_bad3,
                 governance_decision=governance_decision,
-                state_before=state_before,
-                state_after=state_after,
-                db_path=db_path
+                state_before=state_before, state_after=state_after,
+                db_path=db4
             )
             assert False, "Should have failed for empty causal_parent_ids"
         except Exception as e:
             error_str = str(e).lower()
             assert "causal_parent_ids" in error_str and ("minitems" in error_str or "empty" in error_str or "validation" in error_str)
-        
     finally:
-        _cleanup_db(db_path)
+        _cleanup_db(db4)

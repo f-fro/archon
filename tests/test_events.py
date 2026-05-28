@@ -22,8 +22,11 @@ def test_genesis_event():
     assert genesis.reason == "genesis"
     assert genesis.latency_ms == 0
     assert genesis.risk_snapshot_ref is None
-    assert genesis.state_before_hash == "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    assert genesis.state_after_hash == "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    from archon.core.events.hashing import compute_state_hash
+    assert genesis.state_before_hash == compute_state_hash({})
+    assert genesis.state_after_hash == compute_state_hash(
+        {"step": 0, "agents": {}, "system": {"event_count": 0}}
+    )
     
     # Check that checksum is computed
     assert genesis.event_checksum.startswith("sha256:")
@@ -164,3 +167,94 @@ def test_systemic_event_serialization():
     assert parsed_event.state_before_hash == original_event.state_before_hash
     assert parsed_event.state_after_hash == original_event.state_after_hash
     assert parsed_event.event_checksum == original_event.event_checksum
+
+
+# ============================================================
+# Hash chain validation tests
+# ============================================================
+
+def _make_proposal(step, agent="a", parents=None):
+    return {
+        "agent_id": agent, "action_type": "MINT",
+        "action_params": {"amount": 100},
+        "step": step, "trace_id": f"tr_{step}",
+        "causal_parent_ids": parents or ["_ROOT_"],
+    }
+
+VALID_HASH = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+def test_hash_chain_first_event_ok():
+    import tempfile, gc, os
+    db = tempfile.mktemp(suffix=".sqlite")
+    try:
+        from archon.core.events.store import append_event
+        ev = append_event(
+            proposed_action=_make_proposal(1),
+            governance_decision={"decision": "ALLOW", "policy_version": "v1", "policy_hash": VALID_HASH},
+            state_before={},
+            state_after={},
+            db_path=db,
+        )
+        assert ev is not None
+    finally:
+        gc.collect()
+        try: os.unlink(db)
+        except PermissionError: pass
+
+def test_hash_chain_mismatch_raises():
+    import tempfile, gc, os
+    db = tempfile.mktemp(suffix=".sqlite")
+    try:
+        from archon.core.events.store import append_event
+        from archon.core.events.hashing import compute_state_hash
+        from archon.core.events.models import GenesisEvent
+        from archon.core.events.store import EventStore
+
+        store = EventStore(db)
+        store.append_event(GenesisEvent(
+            state_before_hash=compute_state_hash({}),
+            state_after_hash=compute_state_hash({"step": 0, "agents": {}, "system": {"event_count": 0}}),
+        ))
+
+        import pytest
+        with pytest.raises(ValueError, match="Hash chain broken"):
+            append_event(
+                proposed_action=_make_proposal(1),
+                governance_decision={"decision": "ALLOW", "policy_version": "v1", "policy_hash": VALID_HASH},
+                state_before={"bad": "state"},
+                state_after={},
+                db_path=db,
+            )
+    finally:
+        gc.collect()
+        try: os.unlink(db)
+        except PermissionError: pass
+
+def test_hash_chain_matches_ok():
+    import tempfile, gc, os
+    db = tempfile.mktemp(suffix=".sqlite")
+    try:
+        from archon.core.events.store import append_event
+        from archon.core.events.store import EventStore
+        from archon.core.events.models import GenesisEvent
+        from archon.core.events.hashing import compute_state_hash
+
+        state = {"step": 0, "agents": {}, "system": {"event_count": 0}}
+        store = EventStore(db)
+        store.append_event(GenesisEvent(
+            state_before_hash=compute_state_hash({}),
+            state_after_hash=compute_state_hash(state),
+        ))
+
+        ev = append_event(
+            proposed_action=_make_proposal(1),
+            governance_decision={"decision": "ALLOW", "policy_version": "v1", "policy_hash": VALID_HASH},
+            state_before=state,
+            state_after={"step": 1, "agents": {"a": {"balance": 100}}, "system": {"event_count": 1}},
+            db_path=db,
+        )
+        assert ev is not None
+    finally:
+        gc.collect()
+        try: os.unlink(db)
+        except PermissionError: pass

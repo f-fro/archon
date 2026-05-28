@@ -5,12 +5,19 @@ Provides deterministic utilities to ensure reproducible execution.
 
 import hashlib
 import json
+import math
+import re
 import threading
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Union
-from uuid import uuid4
 
 import numpy as np
+
+
+class DeterminismError(Exception):
+    """Raised when a determinism violation is detected."""
+    pass
 
 
 class DeterministicRandom:
@@ -29,6 +36,11 @@ class DeterministicRandom:
         with self._lock:
             return float(self._rng.random_sample())
     
+    def uniform(self, low: float, high: float) -> float:
+        """Generate a random float in [low, high)."""
+        with self._lock:
+            return float(self._rng.uniform(low, high))
+
     def randint(self, low: int, high: int) -> int:
         """Generate a random integer in [low, high)."""
         with self._lock:
@@ -63,26 +75,75 @@ class DeterministicRandom:
             self._rng.set_state(state)
 
 
+def _canonical_datetime(dt: datetime) -> str:
+    """
+    Convert a datetime to canonical ISO 8601 string.
+    Always UTC, always Z suffix, fixed 6-digit microsecond precision.
+    """
+    dt_utc = dt.astimezone(timezone.utc)
+    return dt_utc.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+_ISO_DATETIME_RE = re.compile(
+    r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}'
+)
+
+
+def _prepare(obj: Any) -> Any:
+    """
+    Recursively normalize an object for canonical serialization.
+    
+    Applies:
+    - Unicode NFC normalization to all strings
+    - Float normalization (-0.0 -> 0.0, NaN/Inf -> DeterminismError)
+    - Datetime canonicalization (always Z format)
+    - ISO datetime string detection and normalization
+    """
+    if isinstance(obj, float):
+        if math.isnan(obj) or math.isinf(obj):
+            raise DeterminismError(
+                f"Cannot serialize non-finite float: {obj!r}"
+            )
+        if obj == 0.0:
+            return 0.0
+        return obj
+    if isinstance(obj, str):
+        normalized = unicodedata.normalize("NFC", obj)
+        if _ISO_DATETIME_RE.match(normalized):
+            try:
+                dt = datetime.fromisoformat(normalized)
+                if dt.tzinfo is not None:
+                    return _canonical_datetime(dt)
+            except (ValueError, TypeError):
+                pass
+        return normalized
+    if isinstance(obj, datetime):
+        return _canonical_datetime(obj)
+    if isinstance(obj, dict):
+        return {_prepare(k): _prepare(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_prepare(item) for item in obj]
+    return obj
+
+
 def canonical_json(obj: Any) -> str:
     """
     Convert an object to a canonical JSON string.
     Ensures deterministic serialization by:
+    - Normalizing floats (-0.0 -> 0.0, rejecting NaN/Inf)
+    - Normalizing unicode (NFC)
+    - Canonicalizing datetimes (UTC, Z suffix, fixed microseconds)
     - Sorting dictionary keys
     - Using UTF-8 encoding
-    - Stable float serialization (no scientific notation for small numbers)
+    - Compact separators (no whitespace)
     """
-    def _default(o):
-        if isinstance(o, (datetime,)):
-            return o.isoformat()
-        raise TypeError(f"Object of type {type(o)} is not JSON serializable")
-    
+    prepared = _prepare(obj)
     return json.dumps(
-        obj,
+        prepared,
         sort_keys=True,
-        separators=(',', ':'),  # No extra whitespace
-        ensure_ascii=False,     # UTF-8
-        default=_default,
-        indent=None             # Compact form
+        separators=(',', ':'),
+        ensure_ascii=False,
+        indent=None
     )
 
 
@@ -128,6 +189,5 @@ class LogicalClock:
     
     def isoformat(self) -> str:
         """Get current time as ISO 8601 string (UTC)."""
-        # For reproducibility, we treat logical time as seconds since epoch
         dt = datetime.fromtimestamp(self._time, tz=timezone.utc)
         return dt.isoformat()

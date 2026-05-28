@@ -1,0 +1,25 @@
+policy_version: "demo_v1"
+rules:
+  - rule_id: throttle_large_transfers
+    priority: 10
+    condition:
+      action_type: TRANSFER
+      amount_gt: 300
+    decision: THROTTLE
+    parameters:
+      max_amount: 300
+
+  - rule_id: deny_overflow
+    priority: 20
+    condition:
+      agent_balance_gt: 5000
+      action_type: TRANSFER
+    decision: DENY
+    parameters: {}
+
+  - rule_id: freeze_frozen
+    priority: 5
+    condition:
+      agent_status: FROZEN
+    decision: FREEZE
+    parameters: {}

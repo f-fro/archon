@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ARCHON — Simulation</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fafafa, #0a0a0a);
+  --surface: light-dark(#fff, #141414);
+  --surface-2: light-dark(#f5f5f5, #1a1a1a);
+  --border: light-dark(#e5e5e5, #2a2a2a);
+  --text: light-dark(#1a1a1a, #ededed);
+  --text-2: light-dark(#888, #888);
+  --accent: light-dark(#0056b3, #3b82f6);
+  --red: light-dark(#dc2626, #ef4444);
+  --green: light-dark(#16a34a, #22c55e);
+  --amber: light-dark(#d97706, #f59e0b);
+  accent-color: var(--accent);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);line-height:1.5;min-height:100dvh;display:flex;flex-direction:column}
+header{border-bottom:1px solid var(--border);padding:.75rem 1.5rem;display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:1.1rem;font-weight:600;letter-spacing:-.02em}
+header h1 span{color:var(--accent)}
+header p{font-size:.75rem;color:var(--text-2)}
+.layout{display:grid;grid-template-columns:300px 1fr;flex:1;min-height:0}
+@media(max-width:768px){.layout{grid-template-columns:1fr}}
+
+/* ── Controls ── */
+.controls{border-right:1px solid var(--border);padding:1.25rem;overflow-y:auto}
+.controls h2{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-2);margin-bottom:1.25rem}
+.ctrl{margin-bottom:1.25rem}
+.ctrl-lbl{display:flex;justify-content:space-between;font-size:.8rem;font-weight:500;margin-bottom:.4rem}
+.ctrl-lbl .val{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+input[type="range"]{width:100%;height:5px;border-radius:3px;background:var(--surface-2);-webkit-appearance:none;appearance:none;cursor:pointer}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid var(--surface);box-shadow:0 1px 3px #0003;cursor:pointer}
+input[type="range"]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid var(--surface);cursor:pointer}
+.gov-group{margin-bottom:1.25rem}
+.gov-group>label{font-size:.8rem;font-weight:500;display:block;margin-bottom:.3rem}
+.gov-opt{display:flex;align-items:flex-start;gap:.5rem;padding:.35rem .5rem;border-radius:6px;cursor:pointer;font-size:.8rem;transition:background .1s}
+.gov-opt:hover{background:var(--surface-2)}
+.gov-opt input[type="radio"]{margin-top:2px;flex-shrink:0}
+.gov-opt .gd{color:var(--text-2);font-size:.7rem}
+.btn-row{display:flex;gap:.5rem;margin-top:.5rem}
+.btn{flex:1;padding:.6rem;border:none;border-radius:7px;font-size:.85rem;font-weight:600;cursor:pointer;transition:opacity .12s;text-align:center}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:hover:not(:disabled){opacity:.85}
+.btn-pri{background:var(--accent);color:#fff}
+.btn-sec{background:var(--surface-2);color:var(--text);border:1px solid var(--border)}
+
+/* ── Results ── */
+.results{padding:1.25rem 1.5rem;overflow-y:auto}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-2);text-align:center;gap:.5rem}
+.empty .ic{font-size:2rem;opacity:.25}
+.empty p{font-size:.85rem}
+
+/* ── Pool bars ── */
+.vis-section{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:.75rem}
+.vis-section h3{font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-2);margin-bottom:.75rem}
+.bar-row{display:flex;align-items:center;gap:.75rem;margin-bottom:.5rem}
+.bar-row:last-child{margin-bottom:0}
+.bar-label{width:5rem;font-size:.75rem;font-weight:500;flex-shrink:0}
+.bar-track{flex:1;height:1.5rem;background:var(--surface-2);border-radius:6px;overflow:hidden;position:relative}
+.bar-fill{height:100%;border-radius:6px;transition:width .4s cubic-bezier(.22,1,.36,1),background .4s;min-width:0}
+.bar-value{width:5.5rem;text-align:right;font-size:.75rem;font-variant-numeric:tabular-nums;font-weight:600;flex-shrink:0}
+.whatif-wrap{display:flex;align-items:center;gap:.75rem;margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border)}
+.whatif-wrap label{font-size:.75rem;color:var(--text-2);white-space:nowrap}
+.whatif-wrap input[type="range"]{flex:1}
+.whatif-wrap .wi-label{font-size:.7rem;font-weight:600;white-space:nowrap}
+.wi-attack{color:var(--red)}
+.wi-protected{color:var(--green)}
+
+/* ── Timeline ── */
+.tl{display:flex;align-items:flex-start;gap:0;overflow-x:auto;padding:.5rem 0}
+.tl-step{display:flex;flex-direction:column;align-items:center;min-width:112px;flex-shrink:0;position:relative}
+.tl-dot{width:10px;height:10px;border-radius:50%;margin-bottom:.3rem;position:relative;z-index:1}
+.tl-dot.ok{background:var(--green);box-shadow:0 0 0 2px color-mix(in oklab,var(--green) 20%,transparent)}
+.tl-dot.warn{background:var(--amber);box-shadow:0 0 0 2px color-mix(in oklab,var(--amber) 20%,transparent)}
+.tl-dot.bad{background:var(--red);box-shadow:0 0 0 2px color-mix(in oklab,var(--red) 20%,transparent)}
+.tl-dot.neutral{background:var(--text-2);box-shadow:0 0 0 2px color-mix(in oklab,var(--text-2) 20%,transparent)}
+.tl-step::before{content:'';position:absolute;top:4px;right:56px;width:56px;height:2px;background:var(--border)}
+.tl-step:first-child::before{display:none}
+.tl-action{font-size:.7rem;font-weight:600;text-align:center;margin-bottom:.15rem;white-space:nowrap}
+.tl-gov{font-size:.6rem;text-align:center;padding:.12rem .4rem;border-radius:4px;font-weight:600;white-space:nowrap}
+.tl-gov.ok{background:color-mix(in oklab,var(--green) 15%,transparent);color:var(--green)}
+.tl-gov.warn{background:color-mix(in oklab,var(--amber) 15%,transparent);color:var(--amber)}
+.tl-gov.bad{background:color-mix(in oklab,var(--red) 15%,transparent);color:var(--red)}
+
+/* ── Cards ── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:.75rem}
+.card h3{font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-2);margin-bottom:.75rem}
+.event-row{display:flex;align-items:center;justify-content:space-between;padding:.35rem 0;font-size:.8rem;border-bottom:1px solid var(--border);gap:.5rem}
+.event-row:last-child{border-bottom:none}
+.event-row .desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp{display:flex;gap:.35rem;align-items:center;flex-shrink:0}
+.dp .arw{color:var(--text-2);font-size:.7rem}
+.badge{display:inline-block;padding:.12rem .4rem;border-radius:4px;font-size:.65rem;font-weight:600;text-transform:uppercase}
+.badge.allow{background:color-mix(in oklab,var(--green) 15%,transparent);color:var(--green)}
+.badge.deny{background:color-mix(in oklab,var(--red) 15%,transparent);color:var(--red)}
+.badge.throttle{background:color-mix(in oklab,var(--amber) 15%,transparent);color:var(--amber)}
+
+/* ── Agent table ── */
+.agtbl{width:100%;border-collapse:collapse;font-size:.8rem}
+.agtbl th{text-align:left;font-size:.65rem;text-transform:uppercase;color:var(--text-2);padding:.3rem .5rem;border-bottom:1px solid var(--border);font-weight:600}
+.agtbl td{padding:.35rem .5rem;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;vertical-align:top}
+.agtbl tr:last-child td{border-bottom:none}
+.agtbl .num{text-align:right;line-height:1.4}
+.pos{color:var(--green)}
+.neg{color:var(--red)}
+.zro{color:var(--text-2)}
+
+/* ── Damage banner ── */
+.dmg{text-align:center;padding:1rem;border-radius:10px;margin-bottom:1rem}
+.dmg.bad{background:color-mix(in oklab,var(--red) 10%,transparent);color:var(--red)}
+.dmg.good{background:color-mix(in oklab,var(--green) 10%,transparent);color:var(--green)}
+.dmg h2{font-size:1.4rem;font-weight:700;margin-bottom:.25rem}
+.dmg p{font-size:.8rem;opacity:.8}
+
+/* ── Footer ── */
+.ftr{font-size:.7rem;color:var(--text-2);text-align:center;padding:.5rem;border-top:1px solid var(--border)}
+.toast{position:fixed;bottom:1rem;left:50%;translate:-50% 0;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.5rem 1rem;font-size:.8rem;box-shadow:0 4px 12px #0002;opacity:0;transition:opacity .2s;pointer-events:none;z-index:99}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ARCHON<span>.</span></h1>
+  <p>Deterministic Governance Simulator</p>
+</header>
+
+<div class="layout">
+  <div class="controls">
+    <h2>Parameters</h2>
+    <div class="ctrl">
+      <div class="ctrl-lbl"><span>Loan amount</span><span class="val" id="loanVal">$500,000</span></div>
+      <input type="range" id="loanAmt" min="50000" max="1000000" step="10000" value="500000">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-lbl"><span>Crash price</span><span class="val" id="crashVal">$0.10</span></div>
+      <input type="range" id="crashPx" min="0.01" max="0.50" step="0.005" value="0.10">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-lbl"><span>Steps</span><span class="val" id="stepsVal">10</span></div>
+      <input type="range" id="steps" min="6" max="20" step="1" value="10">
+    </div>
+    <div class="gov-group">
+      <label>Fork governance</label>
+      <div id="govOpts"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-pri" id="runBtn">Run</button>
+      <button class="btn btn-sec" id="copyBtn" disabled>Copy</button>
+      <button class="btn btn-sec" id="reportBtn" disabled>Report</button>
+    </div>
+  </div>
+
+  <div class="results" id="results">
+    <div class="empty" id="empty">
+      <div class="ic">&#x25C7;</div>
+      <p>Set parameters and run a simulation</p>
+    </div>
+    <div id="vis" style="display:none"></div>
+  </div>
+</div>
+
+<div class="ftr"><span id="perf"></span></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ──
+let lastData = null;
+let govMode = "strict";
+
+// ── Presets ──
+const PRESETS = {
+  block_flash_loans: { label: "Block flash loans", desc: "Deny all flash loan actions" },
+  throttle_swaps:    { label: "Throttle large swaps", desc: "Cap swaps > 10K to 10K" },
+  strict:            { label: "Full protection", desc: "Block flash loans + throttle swaps" },
+  max_flash_loan:    { label: "Cap flash loans", desc: "Flash loans > $100K capped to $100K" },
+};
+
+function renderGovOpts() {
+  const el = document.getElementById("govOpts");
+  el.innerHTML = "";
+  Object.entries(PRESETS).forEach(([k, p]) => {
+    const lbl = document.createElement("label");
+    lbl.className = "gov-opt";
+    lbl.innerHTML = `<input type="radio" name="gov" value="${k}"${k===govMode?" checked":""}><div><div>${p.label}</div><div class="gd">${p.desc}</div></div>`;
+    lbl.querySelector("input").addEventListener("change", function(){if(this.checked)govMode=this.value});
+    el.appendChild(lbl);
+  });
+}
+renderGovOpts();
+
+// ── Slider displays ──
+[
+  {el:"loanAmt",out:"loanVal",fmt:v=>"$"+Number(v).toLocaleString()},
+  {el:"crashPx",out:"crashVal",fmt:v=>"$"+parseFloat(v).toFixed(3).replace(/0+$/,"").replace(/\.$/,"")},
+  {el:"steps",out:"stepsVal",fmt:v=>v},
+].forEach(s=>{
+  const e=document.getElementById(s.el),o=document.getElementById(s.out);
+  e.addEventListener("input",()=>{o.textContent=s.fmt(e.value)});
+});
+
+// ── Toast ──
+let _tt;
+function toast(m){
+  const t=document.getElementById("toast");
+  t.textContent=m;t.classList.add("show");
+  clearTimeout(_tt);_tt=setTimeout(()=>t.classList.remove("show"),2000);
+}
+
+// ── Run ──
+document.getElementById("runBtn").addEventListener("click",async()=>{
+  const btn=document.getElementById("runBtn");
+  btn.disabled=true;btn.textContent="Running...";
+  try{
+    const res=await fetch("/api/simulate",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        loan_amount:parseFloat(document.getElementById("loanAmt").value),
+        crash_price:parseFloat(document.getElementById("crashPx").value),
+        steps:parseInt(document.getElementById("steps").value),
+        fork_governance:govMode,
+      }),
+    });
+    if(!res.ok) throw new Error(await res.text());
+    lastData=await res.json();
+    render(lastData);
+    document.getElementById("perf").textContent=`Sim: ${lastData.sim_time_ms}ms  |  Gov: ${lastData.governance_label}`;
+    document.getElementById("copyBtn").disabled=false;
+    document.getElementById("reportBtn").disabled=false;
+  }catch(err){
+    document.getElementById("results").innerHTML=`<div class="empty"><p style="color:var(--red)">${err.message}</p></div>`;
+  }finally{
+    btn.disabled=false;btn.textContent="Run";
+  }
+});
+
+// ── Copy ──
+document.getElementById("copyBtn").addEventListener("click",()=>{
+  if(!lastData)return;
+  navigator.clipboard.writeText(summary(lastData)).then(()=>toast("Copied"));
+});
+
+// ── Report ──
+document.getElementById("reportBtn").addEventListener("click",async()=>{
+  if(!lastData)return;
+  try{
+    const res=await fetch("/api/report",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        loan_amount:parseFloat(document.getElementById("loanAmt").value),
+        crash_price:parseFloat(document.getElementById("crashPx").value),
+        steps:parseInt(document.getElementById("steps").value),
+        fork_governance:govMode,
+      }),
+    });
+    const md=await res.text();
+    const blob=new Blob([md],{type:"text/markdown"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download="archon-report.md";a.click();
+    URL.revokeObjectURL(url);
+    toast("Report downloaded");
+  }catch(e){toast("Report failed");}
+});
+
+// ═══════════════════════ RENDER ═══════════════════════
+
+function render(d){
+  document.getElementById("empty").style.display="none";
+  const vis=document.getElementById("vis");
+  vis.style.display="block";
+  vis.innerHTML="";
+
+  // ── Damage banner ──
+  if(d.damage>0){
+    const b=document.createElement("div");b.className="dmg bad";
+    b.innerHTML=`<h2>$${fmt(d.damage)} drained</h2><p>TOKEN_A: $${fmt(d.token_a_before)} &rarr; $${fmt(d.token_a_orig)} (${d.pool_pct_lost}% of pool)</p>`;
+    vis.appendChild(b);
+  }
+
+  // ── (1) Pool bars + (4) What-if slider ──
+  vis.appendChild(poolSection(d));
+
+  // ── (2) Attack timeline ──
+  vis.appendChild(timelineSection(d));
+
+  // ── (3) Agent balances ──
+  vis.appendChild(agentSection(d));
+
+  // ── Fork decisions ──
+  vis.appendChild(forkSection(d));
+
+  // ── Event log ──
+  vis.appendChild(eventLogSection(d));
+
+  // ── Savings banner ──
+  if(d.damage>0){
+    const s=document.createElement("div");s.className="dmg good";
+    s.innerHTML=`<h2>+$${fmt(d.damage)} preserved</h2><p>Would have been drained under allow-all governance</p>`;
+    vis.appendChild(s);
+  }
+}
+
+// ── (1) Pool bars ──
+function poolSection(d){
+  const sec=document.createElement("div");sec.className="vis-section";
+  sec.innerHTML=`<h3>Pool state</h3>`;
+
+  const states=[{k:"before",l:"Before",c:"var(--text-2)"},
+                {k:"orig",l:"Attack",c:"var(--red)"},
+                {k:"alt",l:"Protected",c:"var(--green)"}];
+
+  const mA=Math.max(d.token_a_before,d.token_a_orig,d.token_a_alt)||1;
+  const mB=Math.max(d.token_b_before,d.token_b_orig,d.token_b_alt)||1;
+  const maxV={A:mA,B:mB};
+
+  const hdr=document.createElement("div");hdr.className="bar-row";
+  const hl=document.createElement("span");hl.className="bar-label";hdr.appendChild(hl);
+  states.forEach(s=>{
+    const c=document.createElement("span");c.style.cssText="flex:1;text-align:center;font-size:.65rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em";
+    c.textContent=s.l;c.style.color=s.c;hdr.appendChild(c);
+  });
+  sec.appendChild(hdr);
+
+  ["A","B"].forEach(tk=>{
+    const row=document.createElement("div");row.className="bar-row";
+    const lbl=document.createElement("span");lbl.className="bar-label";lbl.textContent="TOKEN_"+tk;row.appendChild(lbl);
+    states.forEach(s=>{
+      const track=document.createElement("div");track.className="bar-track";
+      const fill=document.createElement("div");fill.className="bar-fill";
+      const val=d["token_"+tk.toLowerCase()+"_"+s.k]||0;
+      fill.style.width=Math.max(2,(val/maxV[tk])*100)+"%";
+      fill.style.background=s.c;
+      fill.textContent="";
+      const vl=document.createElement("span");vl.style.cssText="display:block;padding:0 .4rem;font-size:.65rem;font-weight:600;line-height:1.5rem;text-align:right;color:#fff;text-shadow:0 1px 3px #0005";
+      vl.textContent="$"+fmt(val);
+      fill.appendChild(vl);
+      track.appendChild(fill);row.appendChild(track);
+    });
+    sec.appendChild(row);
+  });
+
+  return sec;
+}
+
+// ── (2) Timeline ──
+function timelineSection(d){
+  const sec=document.createElement("div");sec.className="vis-section";
+  sec.innerHTML=`<h3>Attack timeline</h3>`;
+
+  const tl=document.createElement("div");tl.className="tl";
+
+  const crashStep=d.events.find(e=>e.action==="ORACLE_UPDATE"&&(e.params?.price||1)<0.5);
+  const attackStart=crashStep?crashStep.step:(d.fork_decisions[0]?.step||0);
+
+  const keySteps=[];
+  let normalCount=0;
+  d.events.forEach(ev=>{
+    if(ev.action==="ADD_LIQUIDITY"||(ev.action==="SWAP"&&ev.step<attackStart)||(ev.action==="ORACLE_UPDATE"&&(ev.params?.price||1)>=0.5)){
+      normalCount++;
+      return;
+    }
+    keySteps.push(ev);
+  });
+
+  function actName(ev){
+    const p=ev.params||{};
+    if(ev.action==="FLASH_LOAN") return `Flash $${fmt(p.amount||0)}`;
+    if(ev.action==="ORACLE_UPDATE") return `Crash $${p.price||0}`;
+    if(ev.action==="SWAP") return `Swap $${fmt(p.amount_in||0)}`;
+    return ev.action;
+  }
+
+  const first=document.createElement("div");first.className="tl-step";
+  first.innerHTML=`<div class="tl-dot neutral"></div><div class="tl-action">Normal</div><div style="font-size:.6rem;color:var(--text-2);margin-top:2px">${normalCount} steps</div>`;
+  tl.appendChild(first);
+
+  keySteps.forEach(ev=>{
+    const el=document.createElement("div");el.className="tl-step";
+    let dotClass="neutral",govClass="",govLabel=ev.gd||"";
+
+    if(ev.action==="ORACLE_UPDATE"&&(ev.params?.price||1)<0.5){
+      dotClass="warn";
+    }else if(ev.action==="FLASH_LOAN"){
+      dotClass="bad";govClass=govLabel.toLowerCase();
+    }else if(ev.action==="SWAP"){
+      dotClass=govLabel==="ALLOW"?"bad":"ok";govClass=govLabel.toLowerCase();
+    }
+
+    el.innerHTML=`<div class="tl-dot ${dotClass}"></div><div class="tl-action">${actName(ev)}</div><div class="tl-gov ${govClass}">${govLabel||"─"}</div>`;
+    tl.appendChild(el);
+  });
+
+  sec.appendChild(tl);
+  return sec;
+}
+
+// ── (3) Agent balances ──
+function agentSection(d){
+  const sec=document.createElement("div");sec.className="vis-section";
+  sec.innerHTML=`<h3>Agent P&amp;L</h3>`;
+
+  const agents=Object.keys(d.agents_orig);
+  if(!agents.length){sec.innerHTML+=`<p style="font-size:.8rem;color:var(--text-2)">No agent data</p>`;return sec;}
+
+  const tbl=document.createElement("table");tbl.className="agtbl";
+  tbl.innerHTML=`<tr><th>Agent</th><th class="num">Attack (orig)</th><th class="num">Protected</th><th class="num">Δ P&amp;L</th></tr>`;
+
+  let totalDelta=0;
+  agents.forEach(a=>{
+    const o=d.agents_orig[a]||{tokens:{}};
+    const t=d.agents_alt[a]||{tokens:{}};
+    const oA=o.tokens?.TOKEN_A||0, oB=o.tokens?.TOKEN_B||0;
+    const tA=t.tokens?.TOKEN_A||0, tB=t.tokens?.TOKEN_B||0;
+    const netO=oA+oB, netT=tA+tB, delta=netT-netO;
+    totalDelta+=delta;
+
+    const row=document.createElement("tr");
+    row.innerHTML=`
+      <td><strong>${a}</strong></td>
+      <td class="num">$${fmt(netO)}<br><span style="font-size:.65rem;color:var(--text-2)">A:$${fmt(oA)} B:$${fmt(oB)}</span></td>
+      <td class="num">$${fmt(netT)}<br><span style="font-size:.65rem;color:var(--text-2)">A:$${fmt(tA)} B:$${fmt(tB)}</span></td>
+      <td class="num ${sign(delta)}">${delta>0?'+':''}$${fmt(delta)}</td>`;
+    tbl.appendChild(row);
+  });
+
+  // Totals row
+  const tr=document.createElement("tr");
+  tr.innerHTML=`<td><strong>Total</strong></td><td></td><td></td><td class="num ${sign(totalDelta)}">${totalDelta>0?'+':''}$${fmt(totalDelta)}</td>`;
+  tr.style.borderTop="2px solid var(--border)";
+  tbl.appendChild(tr);
+
+  sec.appendChild(tbl);
+  return sec;
+}
+
+function sign(v){return v>0?"pos":v<0?"neg":"zro"}
+
+// ── Fork decisions ──
+function forkSection(d){
+  const card=document.createElement("div");card.className="card";
+  card.innerHTML=`<h3>Governance comparison</h3>`;
+  d.fork_decisions.forEach(fd=>{
+    card.innerHTML+=`<div class="event-row"><span class="desc"><strong>Step ${fd.step}:</strong> ${actDesc(fd)}</span><div class="dp"><span class="badge ${(fd.orig_gd||"").toLowerCase()}">${fd.orig_gd}</span><span class="arw">&rarr;</span><span class="badge ${(fd.fork_gd||"").toLowerCase()}">${fd.fork_gd}</span></div></div>`;
+  });
+  return card;
+}
+
+// ── Event log ──
+function eventLogSection(d){
+  const card=document.createElement("div");card.className="card";
+  card.innerHTML=`<h3>Event log</h3>`;
+  d.events.forEach(ev=>{
+    card.innerHTML+=`<div class="event-row"><span class="desc"><strong>Step ${ev.step}:</strong> ${actDesc(ev)}</span><span class="badge ${(ev.gd||"").toLowerCase()}">${ev.gd}</span></div>`;
+  });
+  return card;
+}
+
+function actDesc(x){
+  const p=x.params||{};
+  if(x.action==="FLASH_LOAN") return `Flash loan $${(p.amount||0).toLocaleString()}`;
+  if(x.action==="SWAP") return `Swap ${fmt(p.amount_in||0)} tokens at $${p.price||0}`;
+  if(x.action==="ORACLE_UPDATE") return `Oracle $${p.price||0}`;
+  if(x.action==="ADD_LIQUIDITY") return `Add liquidity`;
+  return x.action;
+}
+
+function fmt(n){
+  if(typeof n!=="number") return "0";
+  return n.toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:0});
+}
+
+function summary(d){
+  const l=[];
+  l.push("ARCHON Simulation Result");l.push("========================");l.push("");
+  if(d.damage>0) l.push(`Attack: $${fmt(d.damage)} drained from TOKEN_A pool`);
+  l.push("");l.push("Governance comparison:");
+  d.fork_decisions.forEach(fd=>l.push(`  Step ${fd.step}: ${fd.action} | ${fd.orig_gd} -> ${fd.fork_gd}`));
+  l.push("");l.push("Pool:");
+  l.push(`  TOKEN_A: $${fmt(d.token_a_before)} -> $${fmt(d.token_a_orig)} (attack) / $${fmt(d.token_a_alt)} (protected)`);
+  l.push(`  TOKEN_B: $${fmt(d.token_b_before)} -> $${fmt(d.token_b_orig)} (attack) / $${fmt(d.token_b_alt)} (protected)`);
+  if(d.damage>0){l.push("");l.push(`Savings: $${fmt(d.damage)} preserved by ${d.governance_label}`);}
+  l.push("");l.push(`Governance: ${d.governance_label}`);l.push(`Sim time: ${d.sim_time_ms}ms`);
+  return l.join("\n");
+}
+</script>
+</body>
+</html>

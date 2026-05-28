@@ -104,10 +104,25 @@
       "description": "SHA256 hash of the system state after the event",
       "pattern": "^sha256:[a-fA-F0-9]{64}$"
     },
+    "agent_reasoning": {
+      "type": ["string", "null"],
+      "description": "Agent's reasoning chain for proposing this action (XAI)"
+    },
+    "experiment_id": {
+      "type": ["string", "null"],
+      "description": "Experiment manifest ID (I10)"
+    },
     "event_checksum": {
       "type": "string",
       "description": "SHA256 checksum of the entire event (excluding this field)",
       "pattern": "^sha256:[a-fA-F0-9]{64}$"
+    },
+    "cost": {
+      "type": "object",
+      "description": "Economic cost breakdown (compute, latency, exposure, etc.)",
+      "additionalProperties": {
+        "type": "number"
+      }
     }
   },
   "additionalProperties": false

@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.pytest_cache/
+*.sqlite
+*.sqlite3
+
+# Env
+.env
+.venv/
+venv/
+
+# Editor
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
