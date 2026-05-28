@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: archon
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python start_server.py

@@ -1,6 +1,7 @@
 """Launch ARCHON web server."""
-import sys
-sys.path.insert(0, r'D:\papka tamira\archon')
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import uvicorn
 from archon.server import app
-uvicorn.run(app, host='127.0.0.1', port=8000, log_level='info')
+port = int(os.environ.get("PORT", 8000))
+uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")

@@ -114,11 +114,12 @@ input[type="range"]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;b
 .zro{color:var(--text-2)}
 
 /* ── Damage banner ── */
-.dmg{text-align:center;padding:1rem;border-radius:10px;margin-bottom:1rem}
-.dmg.bad{background:color-mix(in oklab,var(--red) 10%,transparent);color:var(--red)}
-.dmg.good{background:color-mix(in oklab,var(--green) 10%,transparent);color:var(--green)}
-.dmg h2{font-size:1.4rem;font-weight:700;margin-bottom:.25rem}
-.dmg p{font-size:.8rem;opacity:.8}
+.dmg{text-align:center;padding:1.25rem;border-radius:10px;margin-bottom:1rem}
+.dmg.bad{background:color-mix(in oklab,var(--red) 8%,transparent);color:var(--red);border:1px solid color-mix(in oklab,var(--red) 20%,transparent)}
+.dmg.good{background:color-mix(in oklab,var(--green) 8%,transparent);color:var(--green);border:1px solid color-mix(in oklab,var(--green) 20%,transparent)}
+.dmg .hero{font-size:2.5rem;font-weight:800;letter-spacing:-.03em;line-height:1.2}
+.dmg .hero-sub{font-size:.85rem;opacity:.8;margin-top:.15rem}
+.dmg p{font-size:.75rem;opacity:.65;margin-top:.35rem}
 
 /* ── Footer ── */
 .ftr{font-size:.7rem;color:var(--text-2);text-align:center;padding:.5rem;border-top:1px solid var(--border)}
@@ -281,10 +282,10 @@ function render(d){
   vis.style.display="block";
   vis.innerHTML="";
 
-  // ── Damage banner ──
+  // ── (#5) Hero damage number ──
   if(d.damage>0){
     const b=document.createElement("div");b.className="dmg bad";
-    b.innerHTML=`<h2>$${fmt(d.damage)} drained</h2><p>TOKEN_A: $${fmt(d.token_a_before)} &rarr; $${fmt(d.token_a_orig)} (${d.pool_pct_lost}% of pool)</p>`;
+    b.innerHTML=`<div class="hero">$${fmt(d.damage)}</div><div class="hero-sub">drained from TOKEN_A</div><p>$${fmt(d.token_a_before)} &rarr; $${fmt(d.token_a_orig)} &middot; ${d.pool_pct_lost}% of total pool</p>`;
     vis.appendChild(b);
   }
 
@@ -303,10 +304,10 @@ function render(d){
   // ── Event log ──
   vis.appendChild(eventLogSection(d));
 
-  // ── Savings banner ──
+  // ── Savings hero banner ──
   if(d.damage>0){
     const s=document.createElement("div");s.className="dmg good";
-    s.innerHTML=`<h2>+$${fmt(d.damage)} preserved</h2><p>Would have been drained under allow-all governance</p>`;
+    s.innerHTML=`<div class="hero">+$${fmt(d.damage)}</div><div class="hero-sub">preserved by ${d.governance_label}</div><p>Would have been drained under allow-all governance</p>`;
     vis.appendChild(s);
   }
 }
@@ -349,6 +350,24 @@ function poolSection(d){
     });
     sec.appendChild(row);
   });
+
+  // ── (4) What-if slider ──
+  const sw=document.createElement("div");sw.className="whatif-wrap";
+  const wiL=document.createElement("span");wiL.className="wi-label wi-attack";wiL.textContent="Attack";
+  const wiR=document.createElement("span");wiR.className="wi-label wi-protected";wiR.textContent="Protected";
+  const slider=document.createElement("input");slider.type="range";slider.min=0;slider.max=100;slider.value=100;
+  const wiVal=document.createElement("span");wiVal.style.cssText="font-size:.7rem;font-weight:600;font-variant-numeric:tabular-nums;width:7rem;text-align:right";
+  sw.appendChild(wiL);sw.appendChild(slider);sw.appendChild(wiR);sw.appendChild(wiVal);
+
+  function updateWhatif(pct){
+    const t=pct/100;
+    const aA=(d.token_a_orig||0)+((d.token_a_alt||0)-(d.token_a_orig||0))*t;
+    const aB=(d.token_b_orig||0)+((d.token_b_alt||0)-(d.token_b_orig||0))*t;
+    wiVal.textContent=`A:$${fmt(aA)} B:$${fmt(aB)}`;
+  }
+  slider.addEventListener("input",function(){updateWhatif(parseInt(this.value))});
+  requestAnimationFrame(()=>updateWhatif(100));
+  sec.appendChild(sw);
 
   return sec;
 }
